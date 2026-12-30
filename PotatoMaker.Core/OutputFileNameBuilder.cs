@@ -41,7 +41,7 @@ public static class OutputFileNameBuilder
             ? $"_{FormatClipBoundary(range.Start)}-{FormatClipBoundary(range.End)}"
             : string.Empty;
 
-        string editSuffix = settings.CropAndTrimOnly ? "_lossless" : string.Empty;
+        string editSuffix = settings.CropAndTrimOnly ? "_edit" : string.Empty;
         if (settings.CropAndTrimOnly && cropFilter is not null && CropDetector.ParseCropMatches(cropFilter) is [var crop])
             editSuffix += $"_{crop.Width}x{crop.Height}";
 

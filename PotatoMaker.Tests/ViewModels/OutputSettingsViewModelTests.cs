@@ -13,7 +13,7 @@ public sealed class OutputSettingsViewModelTests
         Assert.Equal("my_example-video_clip.mp4", settings.OutputFileNamePreview);
 
         settings.CropAndTrimOnly = true;
-        Assert.Equal("my_example-video_lossless_clip.mp4", settings.OutputFileNamePreview);
+        Assert.Equal("my_example-video_edit_clip.mp4", settings.OutputFileNamePreview);
     }
 
     [Fact]

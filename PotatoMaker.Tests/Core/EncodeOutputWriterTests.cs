@@ -1,3 +1,4 @@
+using FFMpegCore.Exceptions;
 using Microsoft.Extensions.Logging.Abstractions;
 using PotatoMaker.Core;
 using System.Runtime.InteropServices;
@@ -29,6 +30,54 @@ public sealed class EncodeOutputWriterTests : IDisposable
 
         Assert.Contains("source video", error.Message);
         Assert.Equal("original source", File.ReadAllText(_inputPath));
+        AssertNoTemporaryFiles();
+    }
+
+    [Fact]
+    public async Task Edit_OversizedStreamCopyRetriesWithCpuWhenNvencIsUnavailable()
+    {
+        string output = Output("edit.mp4");
+        var job = Job(output) with { SegmentSecs = 0.99 };
+        var source = new VideoInfo(TimeSpan.FromSeconds(1), 640, 360, 30, 800) { VideoCodec = "h264" };
+        var attempts = new List<(EncoderChoice Encoder, bool Copy, int Rate)>();
+        await VideoEncoder.EncodeEditStagedAsync(job, source, 100000, EncoderChoice.Nvenc, NullLogger.Instance,
+            (encoder, copy, rate) =>
+            {
+                attempts.Add((encoder, copy, rate));
+                if (!copy && encoder == EncoderChoice.Nvenc)
+                    throw new FFMpegException(FFMpegExceptionType.Conversion, "No GPU");
+                return File.WriteAllBytesAsync(output, new byte[copy ? 100000 : 60000]);
+            }, CancellationToken.None);
+
+        Assert.Equal(3, attempts.Count);
+        Assert.True(attempts[0].Copy);
+        Assert.False(attempts[1].Copy);
+        Assert.True(attempts[1].Rate < attempts[0].Rate);
+        Assert.Equal((EncoderChoice.SvtAv1, false, attempts[1].Rate), attempts[2]);
+        Assert.Equal(60000, new FileInfo(output).Length);
+    }
+
+    [Theory]
+    [InlineData("crop=360:360:140:0")]
+    [InlineData(null)]
+    public async Task Edit_OversizedReencodeNeverReplacesPreviousExport(string? crop)
+    {
+        string output = Output("edit.mp4");
+        File.WriteAllText(output, "previous export");
+        var source = new VideoInfo(TimeSpan.FromSeconds(1), 640, 360, 30) { VideoCodec = "vp8" };
+        int attempts = 0;
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            EncodeOutputWriter.WriteAsync([Job(output) with { VideoFilter = crop }], (staged, _, ct) =>
+                VideoEncoder.EncodeEditStagedAsync(staged, source, 1000, EncoderChoice.SvtAv1, NullLogger.Instance,
+                    (_, copy, _) =>
+                    {
+                        Assert.False(copy);
+                        attempts++;
+                        return File.WriteAllBytesAsync(staged.OutputPath, new byte[1200], ct);
+                    }, ct)));
+        Assert.Contains("smaller", error.Message);
+        Assert.Equal(2, attempts);
+        Assert.Equal("previous export", File.ReadAllText(output));
         AssertNoTemporaryFiles();
     }
 

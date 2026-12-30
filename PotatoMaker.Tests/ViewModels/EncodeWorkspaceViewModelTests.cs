@@ -420,6 +420,8 @@ public sealed class EncodeWorkspaceViewModelTests
             workspace.OutputSettings.OutputSizeLimitMb = 1;
             Assert.Equal("Compress", workspace.EncodeButtonText);
 
+            workspace.OutputSettings.SetNvencSupport(true);
+            workspace.OutputSettings.UseNvencEncoder = false;
             workspace.OutputSettings.CropAndTrimOnly = true;
             Assert.Equal("Export", workspace.EncodeButtonText);
             Assert.False(summary.CanSelectFrameRate);
@@ -436,11 +438,13 @@ public sealed class EncodeWorkspaceViewModelTests
             await workspace.StartEncodeCommand.ExecuteAsync(null);
             EncodeRequest request = await encoder.WaitForRequestAsync();
             Assert.True(request.Settings.CropAndTrimOnly);
+            Assert.Equal(EncoderChoice.Nvenc, request.Settings.Encoder);
             Assert.Equal("crop=1080:1080:420:0", request.Strategy.VideoFilter);
             Assert.Equal(TimeSpan.FromSeconds(12.5), request.ClipRange?.Start);
             Assert.Equal(TimeSpan.FromSeconds(27.25), request.ClipRange?.End);
 
             workspace.OutputSettings.CropAndTrimOnly = false;
+            Assert.False(workspace.OutputSettings.UseNvencEncoder);
             Assert.Equal("Compress", workspace.EncodeButtonText);
             Assert.True(summary.CanSelectFrameRate);
             Assert.Equal(EncodeFrameRateMode.Fps30, summary.SelectedFrameRateOption?.Value);

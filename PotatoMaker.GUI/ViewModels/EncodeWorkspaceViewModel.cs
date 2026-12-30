@@ -688,7 +688,7 @@ public partial class EncodeWorkspaceViewModel : ViewModelBase, IDisposable
         new EncodeSettings
         {
             CropAndTrimOnly = OutputSettings.CropAndTrimOnly,
-            Encoder = OutputSettings.UseNvencEncoder && OutputSettings.CanUseNvenc
+            Encoder = (OutputSettings.CropAndTrimOnly || OutputSettings.UseNvencEncoder) && OutputSettings.CanUseNvenc
                 ? EncoderChoice.Nvenc
                 : EncoderChoice.SvtAv1,
             OutputNamePrefix = EncodeSettings.NormalizeOutputNameAffix(OutputSettings.OutputNamePrefix),

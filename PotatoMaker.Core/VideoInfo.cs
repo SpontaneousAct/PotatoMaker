@@ -15,6 +15,10 @@ public record VideoInfo(
 {
     public string? VideoCodec { get; init; }
 
+    public string? PixelFormat { get; init; }
+
+    public int Rotation { get; init; }
+
     public string[] AudioCodecs { get; init; } = [];
 
     /// <summary>
@@ -47,7 +51,12 @@ public record VideoInfo(
             width,
             height,
             video?.FrameRate ?? 0,
-            ParseBitrateKbps(video?.BitRate)) { VideoCodec = video?.CodecName };
+            ParseBitrateKbps(video?.BitRate))
+        {
+            VideoCodec = video?.CodecName,
+            PixelFormat = video?.PixelFormat,
+            Rotation = rotation
+        };
     }
 
     private static int? ParseBitrateKbps(long? bitRate)

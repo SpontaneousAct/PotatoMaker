@@ -20,8 +20,9 @@ const sections = [
     items: [
       "Use the player to preview the video and set trim points.",
       "Selected Clip shows the trim range and planned export settings.",
-      "To keep the original quality, check Crop and trim only. Choose an aspect ratio or No crop under Crop mode, then click Export.",
-      "Lossless edits keep the original frame rate and produce one MP4 without a size limit. The file may be larger than the source.",
+      "Check Crop and trim only to export one MP4 at the original frame rate without the upload limit. Choose an aspect ratio or No crop, then click Export.",
+      "With No crop, PotatoMaker copies compatible video directly. Cuts between keyframes can leave hidden frames outside the selection.",
+      "Cropping re-encodes video at a bitrate based on the source. PotatoMaker uses NVIDIA AV1 when available or H.264 on the CPU.",
       "The conversion log shows the current status."
     ]
   },
@@ -74,7 +75,7 @@ const troubleshooting = [
     <section class="space-y-4 py-8">
       <h1 class="text-3xl font-semibold text-white sm:text-4xl">PotatoMaker guide</h1>
       <p class="max-w-3xl text-base leading-7 text-stone-300">
-        Open a video, trim it, and compress it.
+        Open a video, trim it, and choose how to export it.
       </p>
       <p class="text-base leading-7 text-stone-400">
         <a class="ml-2 text-[#d7af81] hover:text-white" href="#quick-start">Quick start</a>

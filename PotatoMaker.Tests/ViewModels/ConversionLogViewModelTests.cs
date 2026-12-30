@@ -60,11 +60,11 @@ public sealed class ConversionLogViewModelTests
     }
 
     [Fact]
-    public void UpdateProgress_LosslessExportKeepsSinglePassStatus()
+    public void UpdateProgress_EditKeepsSinglePassStatus()
     {
         var viewModel = new ConversionLogViewModel();
         viewModel.BeginEncoding(ConversionStatus.Exporting);
-        viewModel.UpdateProgress(new EncodeProgress("[Lossless]", 73));
+        viewModel.UpdateProgress(new EncodeProgress("[Edit]", 73));
 
         Assert.True(viewModel.IsEncoding);
         Assert.Equal("Exporting", viewModel.StatusText);

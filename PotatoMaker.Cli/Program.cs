@@ -108,6 +108,16 @@ class Program
                     }
                 }
 
+                if (!options.UseCpu && !VideoEncoder.CanCopyVideo(info, crop))
+                {
+                    logger.LogInformation("Checking AV1 NVENC support...");
+                    if (!await Av1NvencSupportProbe.IsSupportedAsync(cts.Token))
+                    {
+                        logger.LogInformation("AV1 NVENC is unavailable. Using H.264 on the CPU for this edit.");
+                        settings = settings with { Encoder = EncoderChoice.SvtAv1 };
+                    }
+                }
+
                 clipRange = range;
                 analysis = StrategyAnalyzer.BuildAnalysis(inputPath, info, settings, crop, clipRange);
             }
@@ -253,9 +263,9 @@ class Program
             return false;
         }
 
-        if (cropAndTrimOnly && (useCpu || hasSizeLimit))
+        if (cropAndTrimOnly && hasSizeLimit)
         {
-            error = "--cpu and --target-size-mb cannot be combined with --crop-and-trim.";
+            error = "--target-size-mb cannot be combined with --crop-and-trim.";
             return false;
         }
 
@@ -266,20 +276,25 @@ class Program
     private static void PrintUsage()
     {
         Console.WriteLine("Usage:  potatomaker [--cpu] [--target-size-mb <MB>] <video_file>");
-        Console.WriteLine("        potatomaker --crop-and-trim [--start <seconds>] [--end <seconds>] [--aspect <W:H>] <video_file>");
+        Console.WriteLine("        potatomaker --crop-and-trim [--cpu] [--start <seconds>] [--end <seconds>] [--aspect <W:H>] <video_file>");
         Console.WriteLine("        potatomaker \"C:\\clips\\gameplay.mp4\"");
         Console.WriteLine("        potatomaker --cpu --target-size-mb 20 \"C:\\clips\\gameplay.mp4\"");
         Console.WriteLine("        potatomaker --crop-and-trim --start 5.5 --end 18 --aspect 9:16 \"C:\\clips\\gameplay.mp4\"");
         Console.WriteLine();
         Console.WriteLine("Options:");
-        Console.WriteLine("  --cpu                  Use libsvtav1 CPU two-pass encoding instead of av1_nvenc GPU");
+        Console.WriteLine("  --cpu                  Use libsvtav1 for compression or libx264 when edits need encoding");
         Console.WriteLine(
             $"  --target-size-mb <MB>  Set the per-file upload limit (default: {EncodeSettings.DefaultOutputSizeLimitMb:0.##} MB)");
-        Console.WriteLine("  --crop-and-trim        Export lossless video in one MP4 without a size limit. Files can be large.");
+        Console.WriteLine("  --crop-and-trim        Export one MP4 at the original frame rate without the upload limit or splitting");
         Console.WriteLine("  --start <seconds>      Start of the selection (default 0)");
         Console.WriteLine("  --end <seconds>        End of the selection (default end of video)");
         Console.WriteLine("  --aspect <W:H>         Center crop to this aspect ratio (default no crop)");
         Console.WriteLine("  -h, --help             Show this help");
+        Console.WriteLine();
+        Console.WriteLine("With --crop-and-trim, compatible uncropped video uses fast stream copy.");
+        Console.WriteLine("Cuts depend on keyframes and can retain hidden frames around the selection.");
+        Console.WriteLine("For crops and incompatible video, PotatoMaker uses a bitrate based on the source.");
+        Console.WriteLine("It encodes with AV1 NVENC when available and falls back to H.264 on the CPU.");
     }
 
     private sealed record CliOptions(

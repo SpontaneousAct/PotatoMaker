@@ -21,6 +21,10 @@ public record EncodeSettings
 
     public const int DefaultMaxVideoBitrateKbps = 10_000;
 
+    // Leave room for container overhead and short bitrate spikes during single-pass editing.
+    internal const double EditVideoBitrateRatio = 0.90;
+    internal const double EditRetryBitrateRatio = 0.65;
+
     public const double DefaultOutputSizeLimitMb = 20.0;
 
     public const double MinOutputSizeLimitMb = 1.0;
@@ -33,7 +37,7 @@ public record EncodeSettings
 
     public EncoderChoice Encoder { get; init; } = EncoderChoice.Nvenc;
 
-    /// <summary>Keep the selected frames at source quality without a size budget.</summary>
+    /// <summary>Keep the selected frame size and timing, bypassing upload limits and splitting.</summary>
     public bool CropAndTrimOnly { get; init; }
 
     public string OutputNamePrefix { get; init; } = DefaultOutputNamePrefix;

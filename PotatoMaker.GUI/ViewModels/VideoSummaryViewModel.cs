@@ -99,6 +99,22 @@ public partial class VideoSummaryViewModel : ViewModelBase
 
     public bool IsCropModeHelperVisible => !string.IsNullOrWhiteSpace(CropModeHelperText);
 
+    public string? EditSummary
+    {
+        get
+        {
+            if (!OutputSettings.CropAndTrimOnly || Info is null || StrategyAnalysis is null)
+                return null;
+
+            if (VideoEncoder.CanCopyVideo(Info, StrategyAnalysis.CropFilter))
+                return "Quick copy. Cuts between keyframes can leave hidden frames outside the clip.";
+
+            return StrategyAnalysis.CropFilter is null
+                ? "Re-encodes video for MP4 at a bitrate based on the source."
+                : "Re-encodes video with a bitrate cap based on the source and crop.";
+        }
+    }
+
     public FrameRateOption? SelectedFrameRateOption
     {
         get => OutputSettings.CropAndTrimOnly
@@ -156,15 +172,8 @@ public partial class VideoSummaryViewModel : ViewModelBase
 
     public void SetStrategyPending()
     {
-        StrategyAnalysis = null;
-        HasStrategy = false;
+        ClearStrategy();
         StrategyStatus = "Analyzing crop and strategy...";
-        StrategyResolution = null;
-        StrategyBitrate = null;
-        StrategyParts = null;
-        StrategyOutputFrameRate = null;
-        StrategyCrop = null;
-        StrategyFilter = null;
     }
 
     public void SetStrategyResult(StrategyAnalysis analysis)
@@ -179,6 +188,7 @@ public partial class VideoSummaryViewModel : ViewModelBase
         StrategyOutputFrameRate = analysis.OutputFrameRate > 0 ? $"{analysis.OutputFrameRate:0.##} fps" : "Original";
         StrategyCrop = FormatCropSummary(analysis.CropFilter, SelectedCropOption ?? AvailableCropOptions[0]);
         StrategyFilter = analysis.VideoFilter ?? "None";
+        OnPropertyChanged(nameof(EditSummary));
         HasStrategy = true;
     }
 
@@ -193,6 +203,7 @@ public partial class VideoSummaryViewModel : ViewModelBase
         StrategyOutputFrameRate = null;
         StrategyCrop = null;
         StrategyFilter = null;
+        OnPropertyChanged(nameof(EditSummary));
     }
 
     public void Clear()
@@ -429,7 +440,10 @@ public partial class VideoSummaryViewModel : ViewModelBase
     private void OnOutputSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(OutputSettingsViewModel.CropAndTrimOnly))
+        {
             CanSelectFrameRate = FrameRateOptions.Count > 0 && !OutputSettings.CropAndTrimOnly;
+            OnPropertyChanged(nameof(EditSummary));
+        }
 
         if (e.PropertyName is nameof(OutputSettingsViewModel.SelectedFrameRateOption) or nameof(OutputSettingsViewModel.CropAndTrimOnly))
             OnPropertyChanged(nameof(SelectedFrameRateOption));

@@ -87,8 +87,8 @@ public class ProcessingPipeline
 
         if (_settings.CropAndTrimOnly)
         {
-            _logger.LogInformation("  Crop and trim only, one lossless MP4 at {Resolution}. No size limit.", encodePlan.ResolutionLabel);
-            return await RunSingleAsync(0, analysis.CropFilter, effectiveRange, ct);
+            _logger.LogInformation("  Crop and trim only, one MP4 at {Resolution}.", encodePlan.ResolutionLabel);
+            return await RunSingleAsync(0, analysis.CropFilter, effectiveRange, inputSizeBytes, ct);
         }
 
         if (encodePlan.VideoBitrateKbps is not int videoBitrateKbps)
@@ -125,7 +125,7 @@ public class ProcessingPipeline
 
         if (encodePlan.Parts == 1)
         {
-            return await RunSingleAsync(videoBitrateKbps, videoFilter, effectiveRange, ct);
+            return await RunSingleAsync(videoBitrateKbps, videoFilter, effectiveRange, inputSizeBytes, ct);
         }
         else
         {
@@ -133,7 +133,8 @@ public class ProcessingPipeline
         }
     }
 
-    private async Task<ProcessingPipelineResult> RunSingleAsync(int videoBitrateKbps, string? videoFilter, VideoClipRange effectiveRange, CancellationToken ct)
+    private async Task<ProcessingPipelineResult> RunSingleAsync(
+        int videoBitrateKbps, string? videoFilter, VideoClipRange effectiveRange, long inputSizeBytes, CancellationToken ct)
     {
         _logger.LogInformation("--- Encoding ----------------------------------------");
         string outputPath = OutputFileNameBuilder.BuildOutputPath(
@@ -155,7 +156,7 @@ public class ProcessingPipeline
         );
 
         if (_settings.CropAndTrimOnly)
-            await VideoEncoder.ExportLosslessAsync(job, _info, _logger, _progress, ct);
+            await VideoEncoder.ExportEditAsync(job, _info, inputSizeBytes, _settings.Encoder, _logger, _progress, ct);
         else
             await VideoEncoder.EncodeAsync(job, _settings.Encoder, _settings.SvtAv1Preset, _logger, _progress, ct: ct);
         var result = BuildResult([job.OutputPath]);

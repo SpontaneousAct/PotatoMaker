@@ -115,7 +115,7 @@
                                                    Classes="pm-queue-file-name"
                                                    TextTrimming="CharacterEllipsis"/>
                                         <TextBlock Grid.Column="1"
-                                                   Text="Lossless"
+                                                   Text="Crop and trim"
                                                    Margin="6,0,0,0"
                                                    Classes="pm-caption"
                                                    FontWeight="SemiBold"
