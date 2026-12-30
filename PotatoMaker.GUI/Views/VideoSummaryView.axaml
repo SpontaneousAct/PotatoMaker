@@ -82,6 +82,9 @@
 
             <StackPanel Grid.Row="2"
                         Spacing="2">
+                <CheckBox Content="Crop and trim only"
+                          IsChecked="{Binding OutputSettings.CropAndTrimOnly, Mode=TwoWay}"
+                          ToolTip.Tip="Keep the original frame rate and export one lossless MP4 without a size limit."/>
                 <TextBlock Text="Strategy Preview"
                            Classes="pm-summary-title"/>
             </StackPanel>
@@ -101,6 +104,7 @@
 
                 <StackPanel Grid.Row="0"
                             Grid.Column="1"
+                            IsVisible="{Binding !OutputSettings.CropAndTrimOnly}"
                             Spacing="1">
                     <TextBlock Text="Bitrate" Classes="pm-summary-caption"/>
                     <TextBlock Text="{Binding StrategyBitrate, TargetNullValue=--}"
@@ -109,11 +113,27 @@
 
                 <StackPanel Grid.Row="1"
                             Grid.ColumnSpan="2"
+                            IsVisible="{Binding !OutputSettings.CropAndTrimOnly}"
                             Spacing="1">
                     <TextBlock Text="Parts" Classes="pm-summary-caption"/>
                     <TextBlock Text="{Binding StrategyParts, TargetNullValue=--}"
                                Classes="pm-summary-value"/>
                 </StackPanel>
+
+                <StackPanel Grid.Row="0"
+                            Grid.Column="1"
+                            IsVisible="{Binding OutputSettings.CropAndTrimOnly}"
+                            Spacing="1">
+                    <TextBlock Text="Output" Classes="pm-summary-caption"/>
+                    <TextBlock Text="Lossless MP4" Classes="pm-summary-value"/>
+                </StackPanel>
+
+                <TextBlock Grid.Row="1"
+                           Grid.ColumnSpan="2"
+                           IsVisible="{Binding OutputSettings.CropAndTrimOnly}"
+                           Text="One file with no size limit. It may be larger than the source."
+                           Classes="pm-summary-caption"
+                           TextWrapping="Wrap"/>
 
                 <StackPanel Grid.Row="2"
                             Grid.Column="0"

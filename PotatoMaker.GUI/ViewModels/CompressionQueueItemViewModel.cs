@@ -305,7 +305,7 @@ public partial class CompressionQueueItemViewModel : ViewModelBase
 
         Status = CompressionQueueItemStatus.Encoding;
         ProgressPercent = Math.Clamp(value.Percent, 0, 100);
-        ProgressStateText = BuildProgressText(value.Label, ProgressPercent);
+        ProgressStateText = Settings.CropAndTrimOnly ? "Exporting..." : BuildProgressText(value.Label, ProgressPercent);
     }
 
     public void MarkCompleted(ProcessingPipelineResult result, TimeSpan? elapsed = null)
@@ -379,6 +379,12 @@ public partial class CompressionQueueItemViewModel : ViewModelBase
         string normalizedCropFilter = string.IsNullOrWhiteSpace(cropFilter)
             ? "NO_CROP"
             : cropFilter.Trim();
+        string exportOptions = settings.CropAndTrimOnly
+            ? "CROP_AND_TRIM"
+            : string.Join("|",
+                settings.Encoder,
+                settings.FrameRateMode,
+                EncodeSettings.NormalizeSvtAv1Preset(settings.SvtAv1Preset));
 
         return string.Join(
             "|",
@@ -386,11 +392,9 @@ public partial class CompressionQueueItemViewModel : ViewModelBase
             normalizedOutputDirectory.ToUpperInvariant(),
             clipRange.Start.Ticks,
             clipRange.End.Ticks,
-            settings.Encoder,
-            settings.FrameRateMode,
+            exportOptions,
             EncodeSettings.NormalizeOutputNameAffix(settings.OutputNamePrefix),
             EncodeSettings.NormalizeOutputNameAffix(settings.OutputNameSuffix),
-            EncodeSettings.NormalizeSvtAv1Preset(settings.SvtAv1Preset),
             normalizedCropFilter);
     }
 

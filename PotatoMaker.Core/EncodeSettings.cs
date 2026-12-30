@@ -33,6 +33,9 @@ public record EncodeSettings
 
     public EncoderChoice Encoder { get; init; } = EncoderChoice.Nvenc;
 
+    /// <summary>Keep the selected frames at source quality without a size budget.</summary>
+    public bool CropAndTrimOnly { get; init; }
+
     public string OutputNamePrefix { get; init; } = DefaultOutputNamePrefix;
 
     public string OutputNameSuffix { get; init; } = DefaultOutputNameSuffix;

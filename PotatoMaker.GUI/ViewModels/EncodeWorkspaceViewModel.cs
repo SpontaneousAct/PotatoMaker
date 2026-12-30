@@ -204,7 +204,7 @@ public partial class EncodeWorkspaceViewModel : ViewModelBase, IDisposable
 
     public bool IsEncodeIdle => !ConversionLog.IsProcessing;
 
-    public string EncodeButtonText => IsEncodeInProgress ? "Cancel" : "Compress";
+    public string EncodeButtonText => IsEncodeInProgress ? "Cancel" : OutputSettings.CropAndTrimOnly ? "Export" : "Compress";
 
     public ICommand EncodeButtonCommand => IsEncodeInProgress ? CancelEncodeCommand : StartEncodeCommand;
 
@@ -235,7 +235,7 @@ public partial class EncodeWorkspaceViewModel : ViewModelBase, IDisposable
     [RelayCommand(CanExecute = nameof(CanStartEncode))]
     private async Task StartEncode()
     {
-        using IDisposable operation = CrashReportService.Shared.BeginOperation("Compressing video");
+        using IDisposable operation = CrashReportService.Shared.BeginOperation("Exporting video");
         IDisposable? executionLease = _executionCoordinator.TryAcquire();
         if (executionLease is null)
         {
@@ -258,9 +258,12 @@ public partial class EncodeWorkspaceViewModel : ViewModelBase, IDisposable
         _encodeCts = encodeCts;
         _encodeStopwatch = Stopwatch.StartNew();
         CancelPendingStatusReset();
-        ConversionLog.BeginEncoding(
-            settings.Encoder == EncoderChoice.SvtAv1 ? ConversionStatus.Analysing : ConversionStatus.Encoding,
-            settings.Encoder == EncoderChoice.SvtAv1 ? "1/2" : null);
+        if (settings.CropAndTrimOnly)
+            ConversionLog.BeginEncoding(ConversionStatus.Exporting);
+        else if (settings.Encoder == EncoderChoice.SvtAv1)
+            ConversionLog.BeginEncoding(ConversionStatus.Analysing, "1/2");
+        else
+            ConversionLog.BeginEncoding(ConversionStatus.Encoding);
         NotifyEncodeStateChanged();
 
         try
@@ -598,6 +601,10 @@ public partial class EncodeWorkspaceViewModel : ViewModelBase, IDisposable
 
     private void OnOutputSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
+        bool modeChanged = e.PropertyName == nameof(OutputSettingsViewModel.CropAndTrimOnly);
+        if (modeChanged)
+            OnPropertyChanged(nameof(EncodeButtonText));
+
         if (e.PropertyName is nameof(OutputSettingsViewModel.UseNvencEncoder)
             or nameof(OutputSettingsViewModel.CustomOutputFolder)
             or nameof(OutputSettingsViewModel.SelectedCpuEncodePreset)
@@ -610,13 +617,13 @@ public partial class EncodeWorkspaceViewModel : ViewModelBase, IDisposable
         }
 
         if (!_isApplyingSettings &&
-            e.PropertyName is (nameof(OutputSettingsViewModel.SelectedFrameRateOption)
+            (modeChanged || e.PropertyName is nameof(OutputSettingsViewModel.SelectedFrameRateOption)
                 or nameof(OutputSettingsViewModel.OutputSizeLimitMb)) &&
             FileInput.InputFilePath is { } path &&
             VideoSummary.Info is { } info &&
             !_isCropDetectionPending)
         {
-            _ = RefreshStrategyPreviewForCurrentStateAsync(path, info, showPendingState: false);
+            _ = RefreshStrategyPreviewForCurrentStateAsync(path, info, showPendingState: modeChanged);
         }
     }
 
@@ -629,6 +636,9 @@ public partial class EncodeWorkspaceViewModel : ViewModelBase, IDisposable
     private string? GetEffectiveCropFilter(VideoInfo info)
     {
         CropModeOption cropMode = VideoSummary.SelectedCropOption ?? new CropModeOption("auto", "Auto");
+        if (cropMode.IsNone)
+            return null;
+
         return cropMode.IsAuto
             ? _detectedCropFilter
             : EncodePlanner.BuildCenteredCropFilterForAspectRatio(
@@ -677,6 +687,7 @@ public partial class EncodeWorkspaceViewModel : ViewModelBase, IDisposable
     private EncodeSettings BuildEncodeSettings() =>
         new EncodeSettings
         {
+            CropAndTrimOnly = OutputSettings.CropAndTrimOnly,
             Encoder = OutputSettings.UseNvencEncoder && OutputSettings.CanUseNvenc
                 ? EncoderChoice.Nvenc
                 : EncoderChoice.SvtAv1,
@@ -892,7 +903,7 @@ public partial class EncodeWorkspaceViewModel : ViewModelBase, IDisposable
 
         if (_executionCoordinator.IsBusy && !ConversionLog.IsProcessing)
         {
-            ConversionLog.SetIdleText("Another compression is running");
+            ConversionLog.SetIdleText("Another export is running");
             return;
         }
 

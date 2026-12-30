@@ -57,6 +57,10 @@ public partial class OutputSettingsViewModel : ViewModelBase
     private bool _useNvencEncoder;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OutputFileNamePreview))]
+    private bool _cropAndTrimOnly;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CpuEncodePreset))]
     private CpuEncodePresetOption? _selectedCpuEncodePreset;
 
@@ -110,7 +114,12 @@ public partial class OutputSettingsViewModel : ViewModelBase
     public bool CanUseNvenc => IsNvencSupportKnown && IsNvencSupported;
 
     public string OutputFileNamePreview =>
-        $"{EncodeSettings.NormalizeOutputNameAffix(OutputNamePrefix)}example-video{EncodeSettings.NormalizeOutputNameAffix(OutputNameSuffix)}.mp4";
+        OutputFileNameBuilder.BuildOutputStem("example-video", new EncodeSettings
+        {
+            OutputNamePrefix = OutputNamePrefix,
+            OutputNameSuffix = OutputNameSuffix,
+            CropAndTrimOnly = CropAndTrimOnly
+        }) + ".mp4";
 
     public int OutputNameAffixMaxLength => EncodeSettings.MaxOutputNameAffixLength;
 

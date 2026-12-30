@@ -85,6 +85,15 @@ public class ProcessingPipeline
         _logger.LogInformation("--- Determining Encoding Strategy -------------------------------");
         var encodePlan = analysis.Plan;
 
+        if (_settings.CropAndTrimOnly)
+        {
+            _logger.LogInformation("  Crop and trim only, one lossless MP4 at {Resolution}. No size limit.", encodePlan.ResolutionLabel);
+            return await RunSingleAsync(0, analysis.CropFilter, effectiveRange, ct);
+        }
+
+        if (encodePlan.VideoBitrateKbps is not int videoBitrateKbps)
+            throw new InvalidOperationException("Compression requires a bitrate target.");
+
         _logger.LogInformation(
             "  Upload limit  : {UploadLimit} MB  (encode budget: {Budget} MB; safety threshold: {Target} MB)",
             _settings.OutputSizeLimitMb,
@@ -116,11 +125,11 @@ public class ProcessingPipeline
 
         if (encodePlan.Parts == 1)
         {
-            return await RunSingleAsync(encodePlan.VideoBitrateKbps, videoFilter, effectiveRange, ct);
+            return await RunSingleAsync(videoBitrateKbps, videoFilter, effectiveRange, ct);
         }
         else
         {
-            return await RunSplitAsync(encodePlan.VideoBitrateKbps, videoFilter, encodePlan.Parts, effectiveRange, ct);
+            return await RunSplitAsync(videoBitrateKbps, videoFilter, encodePlan.Parts, effectiveRange, ct);
         }
     }
 
@@ -131,7 +140,8 @@ public class ProcessingPipeline
             _outputDir,
             _outputBase,
             _settings,
-            clipRange: _clipRange is null ? null : effectiveRange);
+            clipRange: _clipRange is null ? null : effectiveRange,
+            cropFilter: videoFilter);
 
         var job = new EncodeJob(
             InputPath: _inputPath,
@@ -144,18 +154,13 @@ public class ProcessingPipeline
             SegmentSecs: _clipRange is null ? null : effectiveRange.Duration.TotalSeconds
         );
 
-        try
-        {
+        if (_settings.CropAndTrimOnly)
+            await VideoEncoder.ExportLosslessAsync(job, _info, _logger, _progress, ct);
+        else
             await VideoEncoder.EncodeAsync(job, _settings.Encoder, _settings.SvtAv1Preset, _logger, _progress, ct: ct);
-            var result = BuildResult([job.OutputPath]);
-            PrintSummary(result.OutputPaths);
-            return result;
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            CleanupOutputFiles([outputPath]);
-            throw;
-        }
+        var result = BuildResult([job.OutputPath]);
+        PrintSummary(result.OutputPaths);
+        return result;
     }
 
     private async Task<ProcessingPipelineResult> RunSplitAsync(int videoBitrateKbps, string? videoFilter, int parts, VideoClipRange effectiveRange, CancellationToken ct)
@@ -168,45 +173,37 @@ public class ProcessingPipeline
         _logger.LogWarning("  Splitting into {Parts} parts - {SegSecs:F1}s each  ({Bitrate} kbps per part)", parts, segSecs, videoBitrateKbps);
         _logger.LogInformation("");
 
-        var outputPaths = new List<string>();
-
-        try
+        var jobs = new List<EncodeJob>();
+        for (int i = 0; i < parts; i++)
         {
-            for (int i = 0; i < parts; i++)
-            {
-                string outputPath = OutputFileNameBuilder.BuildOutputPath(
-                    _outputDir,
-                    _outputBase,
-                    _settings,
-                    i + 1,
-                    _clipRange is null ? null : effectiveRange);
-                outputPaths.Add(outputPath);
+            string outputPath = OutputFileNameBuilder.BuildOutputPath(
+                _outputDir,
+                _outputBase,
+                _settings,
+                i + 1,
+                _clipRange is null ? null : effectiveRange);
 
-                _logger.LogInformation("--- Part {Part}/{Total} ------------------------------------------", i + 1, parts);
-
-                var job = new EncodeJob(
-                    InputPath: _inputPath,
-                    OutputPath: outputPath,
-                    TotalDuration: TimeSpan.FromSeconds(segSecs),
-                    VideoBitrateKbps: videoBitrateKbps,
-                    AudioBitrateKbps: _settings.AudioBitrateKbps,
-                    VideoFilter: videoFilter,
-                    StartOffsetSecs: effectiveRange.Start.TotalSeconds + (i * segSecs),
-                    SegmentSecs: segSecs
-                );
-
-                await VideoEncoder.EncodeAsync(job, _settings.Encoder, _settings.SvtAv1Preset, _logger, _progress, label: $"[{i + 1}/{parts}] ", ct: ct);
-            }
-
-            var result = BuildResult(outputPaths);
-            PrintSummary(result.OutputPaths);
-            return result;
+            jobs.Add(new EncodeJob(
+                InputPath: _inputPath,
+                OutputPath: outputPath,
+                TotalDuration: TimeSpan.FromSeconds(segSecs),
+                VideoBitrateKbps: videoBitrateKbps,
+                AudioBitrateKbps: _settings.AudioBitrateKbps,
+                VideoFilter: videoFilter,
+                StartOffsetSecs: effectiveRange.Start.TotalSeconds + (i * segSecs),
+                SegmentSecs: segSecs));
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+
+        await EncodeOutputWriter.WriteAsync(jobs, (job, index, token) =>
         {
-            CleanupOutputFiles(outputPaths);
-            throw;
-        }
+            _logger.LogInformation("--- Part {Part}/{Total} ------------------------------------------", index + 1, parts);
+            return VideoEncoder.EncodeStagedAsync(job, _settings.Encoder, _settings.SvtAv1Preset,
+                _logger, _progress, label: $"[{index + 1}/{parts}] ", ct: token);
+        }, ct);
+
+        var result = BuildResult(jobs.Select(job => job.OutputPath));
+        PrintSummary(result.OutputPaths);
+        return result;
     }
 
     private static string FormatTime(TimeSpan value) =>
@@ -236,7 +233,7 @@ public class ProcessingPipeline
         {
             if (!File.Exists(path)) continue;
             double outMb = new FileInfo(path).Length / 1_048_576.0;
-            bool fits = outMb <= _settings.TargetSizeMb;
+            bool fits = _settings.CropAndTrimOnly || outMb <= _settings.TargetSizeMb;
             if (fits)
                 _logger.LogInformation(PipelineEvents.Success, "  {File}  -  {Size:F2} MB  OK", Path.GetFileName(path), outMb);
             else
@@ -246,19 +243,4 @@ public class ProcessingPipeline
         _logger.LogInformation("");
     }
 
-    private void CleanupOutputFiles(IEnumerable<string> outputPaths)
-    {
-        foreach (string path in outputPaths.Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            try
-            {
-                if (File.Exists(path))
-                    File.Delete(path);
-            }
-            catch
-            {
-                // Best-effort cleanup: ignore deletion failures.
-            }
-        }
-    }
 }

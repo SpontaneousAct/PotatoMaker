@@ -7,6 +7,16 @@ namespace PotatoMaker.Tests.ViewModels;
 public sealed class OutputSettingsViewModelTests
 {
     [Fact]
+    public void OutputNamePreview_ReflectsExportModeAndKeepsCustomAffixes()
+    {
+        var settings = new OutputSettingsViewModel { OutputNamePrefix = "my_", OutputNameSuffix = "_clip" };
+        Assert.Equal("my_example-video_clip.mp4", settings.OutputFileNamePreview);
+
+        settings.CropAndTrimOnly = true;
+        Assert.Equal("my_example-video_lossless_clip.mp4", settings.OutputFileNamePreview);
+    }
+
+    [Fact]
     public void OutputSizeLimit_DefaultsToDiscordLimitAndClampsInvalidValues()
     {
         var viewModel = new OutputSettingsViewModel();

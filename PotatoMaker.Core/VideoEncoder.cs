@@ -9,7 +9,86 @@ namespace PotatoMaker.Core;
 /// </summary>
 public static class VideoEncoder
 {
-    public static async Task EncodeAsync(
+    internal static Task ExportLosslessAsync(
+        EncodeJob job,
+        VideoInfo info,
+        ILogger logger,
+        IProgress<EncodeProgress>? progress,
+        CancellationToken ct)
+    {
+        FFmpegBinaries.EnsureConfigured();
+        return EncodeOutputWriter.WriteAsync([job], async (staged, _, token) =>
+        {
+            logger.LogInformation(CanCopyVideo(staged, info)
+                ? "  Copying original video stream."
+                : "  Exporting lossless H.264 (libx264). The file may be larger than the source.");
+            await BuildLosslessArguments(staged, info)
+                .CancellableThrough(token)
+                .NotifyOnProgress(pct => progress?.Report(new EncodeProgress("[Lossless]", (int)pct)), staged.TotalDuration)
+                .ProcessAsynchronously();
+        }, ct);
+    }
+
+    // Stream copying a cut can retain frames from the preceding keyframe or past the end.
+    private static bool CanCopyVideo(EncodeJob job, VideoInfo info) =>
+        job.VideoFilter is null && job.StartOffsetSecs == 0 && job.SegmentSecs is null &&
+        info.VideoCodec is "h264" or "hevc" or "av1" or "vp9" or "mpeg4";
+
+    internal static FFMpegArgumentProcessor BuildLosslessArguments(EncodeJob job, VideoInfo info) =>
+        FFMpegArguments
+            .FromFileInput(job.InputPath, false, o =>
+            {
+                // FFMpegCore's TimeSpan helpers truncate to milliseconds, sometimes moving a cut by a frame.
+                if (job.StartOffsetSecs > 0)
+                    o.WithCustomArgument(FormattableString.Invariant($"-ss {job.StartOffsetSecs:0.######}"));
+            })
+            .OutputToFile(job.OutputPath, overwrite: true, o =>
+            {
+                // Discard audio packets from the seek preroll when copying streams.
+                if (job.StartOffsetSecs > 0)
+                    o.WithCustomArgument("-ss 0");
+                if (job.SegmentSecs is double duration)
+                    o.WithCustomArgument(FormattableString.Invariant($"-t {duration:0.######}"));
+
+                // A selection between two frames can otherwise produce a successful audio-only MP4.
+                o.WithCustomArgument("-map 0:V:0 -map 0:a? -abort_on empty_output_stream");
+                if (CanCopyVideo(job, info))
+                {
+                    o.WithVideoCodec("copy");
+                }
+                else
+                {
+                    // Keep the decoded pixel format and source timestamps, including variable frame rates.
+                    o.WithVideoCodec("libx264")
+                     .WithCustomArgument("-preset veryfast -qp 0 -pix_fmt + -fps_mode passthrough -enc_time_base:v demux");
+                    if (job.VideoFilter is not null)
+                        o.WithCustomArgument($"-vf {job.VideoFilter}");
+                }
+
+                o.WithAudioCodec("copy");
+                for (int i = 0; i < info.AudioCodecs.Length; i++)
+                {
+                    if (info.AudioCodecs[i] is not ("aac" or "mp3" or "alac" or "ac3" or "eac3" or "opus" or "flac"))
+                        o.WithCustomArgument($"-c:a:{i} alac");
+                }
+
+                o.ForceFormat("mp4").WithFastStart();
+            });
+
+    public static Task EncodeAsync(
+        EncodeJob job,
+        EncoderChoice encoder,
+        int svtAv1Preset,
+        ILogger logger,
+        IProgress<EncodeProgress>? progress = null,
+        string label = "",
+        CancellationToken ct = default)
+        => EncodeOutputWriter.WriteAsync(
+            [job],
+            (stagedJob, _, token) => EncodeStagedAsync(stagedJob, encoder, svtAv1Preset, logger, progress, label, token),
+            ct);
+
+    internal static async Task EncodeStagedAsync(
         EncodeJob job,
         EncoderChoice encoder,
         int svtAv1Preset,
@@ -67,6 +146,7 @@ public static class VideoEncoder
                      .WithCustomArgument($"-maxrate {job.VideoBitrateKbps}k")
                      .WithCustomArgument($"-bufsize {job.VideoBitrateKbps * 2}k")
                      .WithCustomArgument("-preset p5")
+                     .ForceFormat("mp4")
                      .WithFastStart();
 
                     if (job.VideoFilter is not null)
@@ -121,7 +201,7 @@ public static class VideoEncoder
                      .WithVideoBitrate(job.VideoBitrateKbps)
                      .WithCustomArgument($"-preset {svtAv1Preset}")
                      .WithCustomArgument("-pass 1")
-                     .WithCustomArgument($"-passlogfile {statsArg}")
+                     .WithCustomArgument($"-passlogfile \"{statsArg}\"")
                      .DisableChannel(Channel.Audio)
                      .ForceFormat("null");
 
@@ -152,9 +232,10 @@ public static class VideoEncoder
                      .WithVideoBitrate(job.VideoBitrateKbps)
                      .WithCustomArgument($"-preset {svtAv1Preset}")
                      .WithCustomArgument("-pass 2")
-                     .WithCustomArgument($"-passlogfile {statsArg}")
+                     .WithCustomArgument($"-passlogfile \"{statsArg}\"")
                      .WithAudioCodec("aac")
                      .WithAudioBitrate(job.AudioBitrateKbps)
+                     .ForceFormat("mp4")
                      .WithFastStart();
 
                     if (job.VideoFilter is not null)

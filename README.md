@@ -50,6 +50,14 @@ You can also make several clips from the same recording: choose a section, add i
 
 PotatoMaker accepts MP4, MKV, AVI, MOV, WebM, WMV, and FLV files. Exports are MP4 files and use the `_discord` suffix by default.
 
+### Crop or trim without quality loss
+
+Set the start and end points, check **Crop and trim only**, then choose an aspect ratio under **Crop mode**. Choose **No crop** to keep the whole frame or **Auto** to remove detected black bars. Press **Export** or add the selection to the queue.
+
+This mode keeps the original frame timing and the pixels inside the crop. It produces one MP4 without resizing, targeting an upload limit, or splitting the clip. Edits use lossless H.264 so cuts can start between keyframes. The file can be much larger than the source, and some players may need software decoding. Compatible audio tracks are copied. Other tracks use Apple Lossless audio.
+
+The filename includes `_lossless` and, for crops, the new dimensions. Uncheck **Crop and trim only** to return to your compression settings.
+
 ### Keyboard shortcuts
 
 | Key | Action |
@@ -81,6 +89,12 @@ dotnet run --project .\PotatoMaker.Cli -- --target-size-mb 50 "C:\clips\example.
 ```
 
 Unlike the desktop app, the CLI does not switch encoders automatically. It will ask you to use `--cpu` if NVIDIA AV1 encoding is unavailable.
+
+For a lossless edit, use `--crop-and-trim` with optional start and end times in seconds and a centered aspect ratio. Omit `--aspect` to keep the whole frame. This mode does not require NVIDIA hardware.
+
+```powershell
+dotnet run --project .\PotatoMaker.Cli -- --crop-and-trim --start 5.5 --end 18 --aspect 9:16 "C:\clips\example.mp4"
+```
 
 ## Building from source
 

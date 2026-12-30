@@ -9,7 +9,7 @@ namespace PotatoMaker.GUI.ViewModels;
 /// </summary>
 public partial class FileInputViewModel : ViewModelBase
 {
-    public const string LockedSelectionMessage = "Wait for compression to finish before changing the source video.";
+    public const string LockedSelectionMessage = "Wait for the export to finish before changing the source video.";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFile))]

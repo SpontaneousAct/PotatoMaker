@@ -45,7 +45,7 @@ public partial class ConversionLogViewModel : ViewModelBase
 
     public bool IsAnalysing => Status == ConversionStatus.Analysing;
 
-    public bool IsEncoding => Status == ConversionStatus.Encoding;
+    public bool IsEncoding => Status is ConversionStatus.Encoding or ConversionStatus.Exporting;
 
     public bool IsCancelled => Status == ConversionStatus.Cancelled;
 
@@ -57,6 +57,7 @@ public partial class ConversionLogViewModel : ViewModelBase
     {
         ConversionStatus.Analysing => ComposeStatusText("Analysing"),
         ConversionStatus.Encoding => ComposeStatusText("Compressing"),
+        ConversionStatus.Exporting => "Exporting",
         ConversionStatus.Cancelled => "Cancelled",
         ConversionStatus.Error => "Error",
         ConversionStatus.Done => DoneText,
@@ -109,6 +110,9 @@ public partial class ConversionLogViewModel : ViewModelBase
             return;
 
         ProgressPercent = Math.Clamp(value.Percent, 0, 100);
+        if (Status == ConversionStatus.Exporting)
+            return;
+
         StatusStepText = GetProgressStepText(value.Label);
         Status = IsAnalysingLabel(value.Label)
             ? ConversionStatus.Analysing

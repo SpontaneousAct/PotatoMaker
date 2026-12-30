@@ -10,14 +10,15 @@ public static class OutputFileNameBuilder
         string sourceFileNameWithoutExtension,
         EncodeSettings settings,
         int? partNumber = null,
-        VideoClipRange? clipRange = null)
+        VideoClipRange? clipRange = null,
+        string? cropFilter = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(outputDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceFileNameWithoutExtension);
         ArgumentNullException.ThrowIfNull(settings);
 
         string normalizedOutputDirectory = Path.GetFullPath(outputDirectory);
-        string fileStem = BuildOutputStem(sourceFileNameWithoutExtension, settings, clipRange);
+        string fileStem = BuildOutputStem(sourceFileNameWithoutExtension, settings, clipRange, cropFilter);
         string fileName = partNumber is int part
             ? $"{fileStem}_part{part}.mp4"
             : $"{fileStem}.mp4";
@@ -28,7 +29,8 @@ public static class OutputFileNameBuilder
     public static string BuildOutputStem(
         string sourceFileNameWithoutExtension,
         EncodeSettings settings,
-        VideoClipRange? clipRange = null)
+        VideoClipRange? clipRange = null,
+        string? cropFilter = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceFileNameWithoutExtension);
         ArgumentNullException.ThrowIfNull(settings);
@@ -39,7 +41,11 @@ public static class OutputFileNameBuilder
             ? $"_{FormatClipBoundary(range.Start)}-{FormatClipBoundary(range.End)}"
             : string.Empty;
 
-        return $"{prefix}{sourceFileNameWithoutExtension}{clipSuffix}{suffix}";
+        string editSuffix = settings.CropAndTrimOnly ? "_lossless" : string.Empty;
+        if (settings.CropAndTrimOnly && cropFilter is not null && CropDetector.ParseCropMatches(cropFilter) is [var crop])
+            editSuffix += $"_{crop.Width}x{crop.Height}";
+
+        return $"{prefix}{sourceFileNameWithoutExtension}{clipSuffix}{editSuffix}{suffix}";
     }
 
     private static string FormatClipBoundary(TimeSpan value)

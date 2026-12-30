@@ -85,6 +85,10 @@ public partial class CompressionQueueViewModel : ViewModelBase, IDisposable
         ? "1 video"
         : $"{QueueCount} videos";
 
+    public string BatchButtonText => Items.Any(item => item.Settings.CropAndTrimOnly && (item.IsWaiting || item.IsEncoding))
+        ? "Export all"
+        : "Compress all";
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanCompressAll))]
     private bool _isQueueProcessing;
@@ -384,6 +388,7 @@ public partial class CompressionQueueViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(HasItems));
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(QueueCountText));
+        OnPropertyChanged(nameof(BatchButtonText));
         OnPropertyChanged(nameof(CanCompressAll));
         OnPropertyChanged(nameof(CanClearQueue));
         OnPropertyChanged(nameof(IsBlockedByAnotherEncode));

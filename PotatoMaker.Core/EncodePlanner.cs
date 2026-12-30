@@ -16,10 +16,10 @@ public static class EncodePlanner
     public readonly record struct VideoFrameSize(int Width, int Height);
 
     /// <summary>
-    /// Describes the chosen encode plan.
+    /// A null video bitrate means the edit has no bitrate target.
     /// </summary>
     public sealed record EncodePlan(
-        int VideoBitrateKbps,
+        int? VideoBitrateKbps,
         int Parts,
         string? ScaleFilter,
         string ResolutionLabel,
@@ -55,6 +55,9 @@ public static class EncodePlanner
     public static EncodePlan PlanStrategy(double durationSecs, int sourceWidth, int sourceHeight, double sourceFrameRate, EncodeSettings settings)
     {
         ValidateDuration(durationSecs);
+        if (settings.CropAndTrimOnly)
+            return new EncodePlan(null, 1, null, $"{sourceWidth}x{sourceHeight}");
+
         int bitrate = ApplyGlobalVideoBitrateCap(CalculateVideoBitrate(durationSecs, settings), settings);
         double effectiveBitrate = CalculateEffectiveBitrateForPlanning(bitrate, sourceFrameRate, settings);
         VideoFrameSize sourceFrameSize = NormalizeSourceFrameSize(sourceWidth, sourceHeight);
@@ -83,7 +86,7 @@ public static class EncodePlanner
     public static EncodePlan ApplySourceVideoBitrateCap(EncodePlan plan, int? sourceVideoBitrateKbps)
     {
         int? normalizedSourceBitrateKbps = NormalizeSourceVideoBitrate(sourceVideoBitrateKbps);
-        if (normalizedSourceBitrateKbps is null)
+        if (normalizedSourceBitrateKbps is null || plan.VideoBitrateKbps is null)
             return plan;
 
         if (plan.VideoBitrateKbps <= normalizedSourceBitrateKbps.Value)
@@ -151,6 +154,8 @@ public static class EncodePlanner
     {
         if (sourceFrameRate <= 0)
             return 0;
+        if (settings.CropAndTrimOnly)
+            return sourceFrameRate;
 
         double requestedFrameRate = settings.FrameRateMode switch
         {

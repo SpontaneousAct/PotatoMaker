@@ -401,6 +401,61 @@ public sealed class EncodeWorkspaceViewModelTests
     }
 
     [Fact]
+    public async Task CropAndTrimOnly_ExportsSelectionAndRestoresCompressionPreferences()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"potatomaker-{Guid.NewGuid():N}.mp4");
+        await File.WriteAllTextAsync(path, "video");
+        try
+        {
+            var analysis = new RecordingAnalysisService(useCorePlanner: true);
+            var encoder = new RecordingEncodingService();
+            using var workspace = new EncodeWorkspaceViewModel(
+                analysis, encoder, new StaticEncoderCapabilityService(), null, initializeEncoderSupport: false);
+            Assert.True(workspace.FileInput.SetFile(path));
+            await analysis.WaitForStrategyCountAsync(1);
+            var summary = workspace.VideoSummary;
+            workspace.ClipRange.StartSeconds = 12.5;
+            workspace.ClipRange.EndSeconds = 27.25;
+            workspace.OutputSettings.SetFrameRateMode(EncodeFrameRateMode.Fps30);
+            workspace.OutputSettings.OutputSizeLimitMb = 1;
+            Assert.Equal("Compress", workspace.EncodeButtonText);
+
+            workspace.OutputSettings.CropAndTrimOnly = true;
+            Assert.Equal("Export", workspace.EncodeButtonText);
+            Assert.False(summary.CanSelectFrameRate);
+            Assert.Equal(EncodeFrameRateMode.Original, summary.SelectedFrameRateOption?.Value);
+            Assert.Equal("crop=1920:800:0:140", summary.StrategyFilter);
+            summary.SelectedCropOption = summary.CropOptions.Single(option => option.Id == "none");
+            Assert.Null(summary.StrategyAnalysis!.CropFilter);
+            summary.SelectedCropOption = summary.CropOptions.Single(option => option.Id == "1:1");
+            Assert.Equal("1080x1080", summary.StrategyResolution);
+            Assert.Equal("59.94 fps", summary.StrategyOutputFrameRate);
+            Assert.Null(summary.StrategyBitrate);
+            Assert.Equal("Single file", summary.StrategyParts);
+
+            await workspace.StartEncodeCommand.ExecuteAsync(null);
+            EncodeRequest request = await encoder.WaitForRequestAsync();
+            Assert.True(request.Settings.CropAndTrimOnly);
+            Assert.Equal("crop=1080:1080:420:0", request.Strategy.VideoFilter);
+            Assert.Equal(TimeSpan.FromSeconds(12.5), request.ClipRange?.Start);
+            Assert.Equal(TimeSpan.FromSeconds(27.25), request.ClipRange?.End);
+
+            workspace.OutputSettings.CropAndTrimOnly = false;
+            Assert.Equal("Compress", workspace.EncodeButtonText);
+            Assert.True(summary.CanSelectFrameRate);
+            Assert.Equal(EncodeFrameRateMode.Fps30, summary.SelectedFrameRateOption?.Value);
+            Assert.Equal("30 fps", summary.StrategyOutputFrameRate);
+            Assert.Equal(1, workspace.OutputSettings.OutputSizeLimitMb);
+            Assert.NotNull(summary.StrategyBitrate);
+            Assert.Equal(1, analysis.DetectCropCallCount);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task StartingEncode_ForwardsSelectedClipRange()
     {
         string inputPath = Path.Combine(Path.GetTempPath(), $"potatomaker-{Guid.NewGuid():N}.mp4");
@@ -1238,7 +1293,7 @@ public sealed class EncodeWorkspaceViewModelTests
         }
     }
 
-    private sealed class RecordingAnalysisService : IVideoAnalysisService
+    private sealed class RecordingAnalysisService(bool useCorePlanner = false) : IVideoAnalysisService
     {
         private readonly List<StrategyAnalysis> _strategies = [];
 
@@ -1280,12 +1335,14 @@ public sealed class EncodeWorkspaceViewModelTests
         {
             LastRequestedClipRange = clipRange;
             LastRequestedSettings = settings;
-            var strategy = new StrategyAnalysis(
-                Path.GetFullPath(inputPath),
-                cropFilter,
-                EncodePlanner.BuildFrameRateFilter(info.FrameRate, settings),
-                EncodePlanner.ResolveOutputFrameRate(info.FrameRate, settings),
-                new EncodePlanner.EncodePlan(1800, 1, "scale=-2:min(ih\\,1080)", "1080p (original)"));
+            var strategy = useCorePlanner
+                ? StrategyAnalyzer.BuildAnalysis(inputPath, info, settings, cropFilter, clipRange)
+                : new StrategyAnalysis(
+                    Path.GetFullPath(inputPath),
+                    cropFilter,
+                    EncodePlanner.BuildFrameRateFilter(info.FrameRate, settings),
+                    EncodePlanner.ResolveOutputFrameRate(info.FrameRate, settings),
+                    new EncodePlanner.EncodePlan(1800, 1, "scale=-2:min(ih\\,1080)", "1080p (original)"));
 
             lock (_strategies)
             {

@@ -51,7 +51,7 @@ public partial class ClipRangeViewModel : ViewModelBase
 
     public TimeSpan Start => TimeSpan.FromSeconds(StartSeconds);
 
-    public TimeSpan End => TimeSpan.FromSeconds(EndSeconds);
+    public TimeSpan End => EndSeconds == MaximumSeconds ? SourceDuration : TimeSpan.FromSeconds(EndSeconds);
 
     public TimeSpan SelectedDuration => End - Start;
 

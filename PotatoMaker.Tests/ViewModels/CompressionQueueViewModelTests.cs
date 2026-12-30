@@ -95,6 +95,68 @@ public sealed class CompressionQueueViewModelTests
     }
 
     [Fact]
+    public async Task CropAndTrimOnly_DistinguishesExportsAndIgnoresCompressionPreferences()
+    {
+        var coordinator = new RecordingSettingsCoordinator(new AppSettings());
+        using var queue = new CompressionQueueViewModel(
+            coordinator,
+            new NoOpEncodingService(),
+            new EncodeExecutionCoordinator());
+        string inputPath = Path.Combine(Path.GetTempPath(), $"potatomaker-{Guid.NewGuid():N}.mp4");
+        await File.WriteAllTextAsync(inputPath, "clip");
+
+        try
+        {
+            QueuedCompressionItemDraft draft = CreateDraft(
+                inputPath,
+                Path.GetTempPath(),
+                new VideoClipRange(TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(40)),
+                256);
+            EncodeSettings settings = draft.Settings with { CropAndTrimOnly = true };
+            QueuedCompressionItemDraft edit = draft with
+            {
+                Settings = settings,
+                Strategy = StrategyAnalyzer.BuildAnalysis(inputPath, draft.Info, settings, draft.Strategy.CropFilter, draft.ClipRange)
+            };
+
+            Assert.True((await queue.AddAsync(draft)).Succeeded);
+            Assert.Equal("Compress all", queue.BatchButtonText);
+            Assert.True((await queue.AddAsync(edit)).Succeeded);
+            Assert.Equal("Export all", queue.BatchButtonText);
+
+            EncodeSettings changedPreferences = settings.WithOutputSizeLimit(50) with
+            {
+                Encoder = EncoderChoice.SvtAv1,
+                SvtAv1Preset = 10,
+                FrameRateMode = EncodeFrameRateMode.Fps30
+            };
+            Assert.False((await queue.AddAsync(edit with { Settings = changedPreferences })).Succeeded);
+            Assert.False(queue.ContainsDraft(edit with { Strategy = edit.Strategy with { CropFilter = null } }));
+
+            using var restored = new CompressionQueueViewModel(
+                coordinator,
+                new NoOpEncodingService(),
+                new EncodeExecutionCoordinator());
+            Assert.Equal("Export all", restored.BatchButtonText);
+            CompressionQueueItemViewModel item = restored.Items[1];
+            EncodeRequest request = item.BuildEncodeRequest();
+            Assert.True(request.Settings.CropAndTrimOnly);
+            Assert.Equal(edit.ClipRange, request.ClipRange);
+            Assert.Equal(edit.Strategy.CropFilter, request.Strategy.CropFilter);
+
+            item.MarkEncoding();
+            item.UpdateProgress(new EncodeProgress("encoding", 42));
+            Assert.Equal("Exporting...", item.ProgressText);
+            item.MarkCancelled();
+            Assert.Equal("Compress all", restored.BatchButtonText);
+        }
+        finally
+        {
+            File.Delete(inputPath);
+        }
+    }
+
+    [Fact]
     public async Task CompressAllAsync_ProcessesQueuedItemsSequentially_AndPersistsState()
     {
         string firstInputPath = Path.Combine(Path.GetTempPath(), $"potatomaker-{Guid.NewGuid():N}.mp4");

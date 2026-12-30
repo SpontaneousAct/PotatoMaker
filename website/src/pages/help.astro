@@ -20,6 +20,8 @@ const sections = [
     items: [
       "Use the player to preview the video and set trim points.",
       "Selected Clip shows the trim range and planned export settings.",
+      "To keep the original quality, check Crop and trim only. Choose an aspect ratio or No crop under Crop mode, then click Export.",
+      "Lossless edits keep the original frame rate and produce one MP4 without a size limit. The file may be larger than the source.",
       "The conversion log shows the current status."
     ]
   },
@@ -53,7 +55,7 @@ const shortcuts = [
 ];
 
 const troubleshooting = [
-  "If Compress is unavailable, wait for analysis to finish.",
+  "If Compress or Export is unavailable, wait for analysis to finish.",
   "Multiple parts in the preview means the export will be split into several files.",
   "If NVIDIA AV1 is unavailable, use CPU encoding.",
   "Without an output folder, files are saved next to the source video."

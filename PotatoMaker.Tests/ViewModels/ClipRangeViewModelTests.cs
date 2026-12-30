@@ -6,6 +6,17 @@ namespace PotatoMaker.Tests.ViewModels;
 public sealed class ClipRangeViewModelTests
 {
     [Fact]
+    public void FullSelection_PreservesExactDurationForStreamCopy()
+    {
+        var viewModel = new ClipRangeViewModel();
+        var duration = TimeSpan.FromMilliseconds(10040);
+        viewModel.SetSourceDuration(duration);
+
+        Assert.False(viewModel.IsTrimmed);
+        Assert.True(viewModel.Selection.CoversFullDuration(duration));
+    }
+
+    [Fact]
     public void SetBoundary_MovingStartPastEnd_ShiftsWholeSelectionForward()
     {
         var viewModel = new ClipRangeViewModel();

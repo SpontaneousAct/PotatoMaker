@@ -25,13 +25,13 @@
                                Classes="pm-page-title"/>
                     <TextBlock Text="{Binding QueueCountText}"
                                Classes="pm-section-title"/>
-                    <TextBlock Text="A running queue blocks one-off compression until the current batch finishes."
+                    <TextBlock Text="You can run the queue when the current export finishes."
                                Classes="pm-caption"
                                IsVisible="{Binding IsBlockedByAnotherEncode}"/>
                 </StackPanel>
 
                 <Button Grid.Column="1"
-                        Content="Compress all"
+                        Content="{Binding BatchButtonText}"
                         Command="{Binding CompressAllCommand}"
                         Classes="pm-primary"
                         HorizontalAlignment="Right"
@@ -110,9 +110,18 @@
                                 <StackPanel Grid.Column="0"
                                             Spacing="4"
                                             MinWidth="0">
-                                    <TextBlock Text="{Binding FileName}"
-                                               Classes="pm-queue-file-name"
-                                               TextTrimming="CharacterEllipsis"/>
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="{Binding FileName}"
+                                                   Classes="pm-queue-file-name"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                        <TextBlock Grid.Column="1"
+                                                   Text="Lossless"
+                                                   Margin="6,0,0,0"
+                                                   Classes="pm-caption"
+                                                   FontWeight="SemiBold"
+                                                   VerticalAlignment="Center"
+                                                   IsVisible="{Binding Settings.CropAndTrimOnly}"/>
+                                    </Grid>
                                     <TextBlock Text="{Binding InputPath}"
                                                Classes="pm-caption"
                                                TextTrimming="CharacterEllipsis"

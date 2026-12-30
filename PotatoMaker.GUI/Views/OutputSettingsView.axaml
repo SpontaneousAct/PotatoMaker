@@ -17,7 +17,7 @@
             <StackPanel Spacing="2">
                 <TextBlock Text="Save Output"
                            Classes="pm-section-title"/>
-                <TextBlock Text="Choose where the encoded file should be written."
+                <TextBlock Text="Choose where to save the exported video."
                            Classes="pm-caption"
                            TextWrapping="Wrap"/>
             </StackPanel>

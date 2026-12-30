@@ -27,7 +27,9 @@ public sealed class CropModeOption
 
     public int? AspectRatioHeight { get; }
 
-    public bool IsAuto => AspectRatioWidth is null || AspectRatioHeight is null;
+    public bool IsNone => Id == "none";
+
+    public bool IsAuto => !IsNone && (AspectRatioWidth is null || AspectRatioHeight is null);
 
     public override string ToString() => Label;
 }
@@ -44,9 +46,13 @@ public partial class VideoSummaryViewModel : ViewModelBase
     private static readonly CropModeOption[] AvailableCropOptions =
     [
         new("auto", "Auto"),
+        new("none", "No crop"),
         new("32:9", "32:9", 32, 9),
         new("21:9", "21:9", 21, 9),
         new("16:9", "16:9", 16, 9),
+        new("4:3", "4:3", 4, 3),
+        new("1:1", "1:1", 1, 1),
+        new("3:4", "3:4", 3, 4),
         new("9:16", "9:16", 9, 16)
     ];
 
@@ -95,10 +101,12 @@ public partial class VideoSummaryViewModel : ViewModelBase
 
     public FrameRateOption? SelectedFrameRateOption
     {
-        get => ResolveFrameRateSelection(OutputSettings.SelectedFrameRateOption);
+        get => OutputSettings.CropAndTrimOnly
+            ? FrameRateOptions.FirstOrDefault(option => option.Value == EncodeFrameRateMode.Original)
+            : ResolveFrameRateSelection(OutputSettings.SelectedFrameRateOption);
         set
         {
-            if (value is null)
+            if (value is null || OutputSettings.CropAndTrimOnly)
                 return;
 
             FrameRateOption? nextOption = OutputSettings.FrameRateOptions
@@ -166,7 +174,7 @@ public partial class VideoSummaryViewModel : ViewModelBase
 
         var plan = analysis.Plan;
         StrategyResolution = FormatResolutionSummary(plan.ResolutionLabel);
-        StrategyBitrate = $"{plan.VideoBitrateKbps} kbps";
+        StrategyBitrate = plan.VideoBitrateKbps is int bitrate ? $"{bitrate} kbps" : null;
         StrategyParts = plan.Parts == 1 ? "Single file" : $"{plan.Parts} parts";
         StrategyOutputFrameRate = analysis.OutputFrameRate > 0 ? $"{analysis.OutputFrameRate:0.##} fps" : "Original";
         StrategyCrop = FormatCropSummary(analysis.CropFilter, SelectedCropOption ?? AvailableCropOptions[0]);
@@ -276,7 +284,7 @@ public partial class VideoSummaryViewModel : ViewModelBase
         foreach (FrameRateOption option in options)
             FrameRateOptions.Add(option);
 
-        CanSelectFrameRate = FrameRateOptions.Count > 0;
+        CanSelectFrameRate = FrameRateOptions.Count > 0 && !OutputSettings.CropAndTrimOnly;
     }
 
     private CropModeOption? ResolveSelection(CropModeOption? previousSelection) =>
@@ -307,7 +315,7 @@ public partial class VideoSummaryViewModel : ViewModelBase
 
     private static bool ShouldHideCropOption(VideoInfo info, CropModeOption option)
     {
-        if (option.IsAuto || info.Width <= 0 || info.Height <= 0)
+        if (option.IsAuto || option.IsNone || info.Width <= 0 || info.Height <= 0)
             return false;
 
         string? cropFilter = EncodePlanner.BuildCenteredCropFilterForAspectRatio(
@@ -420,7 +428,10 @@ public partial class VideoSummaryViewModel : ViewModelBase
 
     private void OnOutputSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(OutputSettingsViewModel.SelectedFrameRateOption))
+        if (e.PropertyName == nameof(OutputSettingsViewModel.CropAndTrimOnly))
+            CanSelectFrameRate = FrameRateOptions.Count > 0 && !OutputSettings.CropAndTrimOnly;
+
+        if (e.PropertyName is nameof(OutputSettingsViewModel.SelectedFrameRateOption) or nameof(OutputSettingsViewModel.CropAndTrimOnly))
             OnPropertyChanged(nameof(SelectedFrameRateOption));
     }
 }
